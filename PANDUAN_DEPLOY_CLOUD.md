@@ -1,3 +1,5 @@
+> **Untuk aplikasi yang SUDAH di-deploy:** gunakan [PANDUAN_UPDATE_V2.md](PANDUAN_UPDATE_V2.md). Jika aplikasi ingin bersifat publik, aktifkan pengaturan **Public** di Sharing pada Streamlit Cloud; jangan mengikuti instruksi private app dari versi lama.
+
 # Panduan Publikasi — Toyota 2KD-FTV Engine Simulator pada Streamlit Community Cloud
 
 **Tujuan:** aplikasi online untuk tim penelitian, tanpa server pribadi dan tanpa Docker. **Tanggal panduan:** 12 November 2026.

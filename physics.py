@@ -8,8 +8,11 @@ ppo_blend_physics.py milik pengguna (PPO starter, 28 September 2026).
 - LHV default adalah ASUMSI, bukan 'calorific value' tabel yang belum diverifikasi.
 - Cetane *index* tabel sebagai PROXY CN eksploratif, bukan pengukuran CN.
 - Korelasi emisi hanya INDEKS RELATIF, bukan prediksi NOx ppm/FSN terukur.
-- Mode fixed_torque mencari massa bahan bakar, fixed_injection mempertahankan
-  massa bahan bakar B0 pada RPM + beban target yang sama.
+- Empat mode: fixed_torque; fixed_injection (sama dengan B0 per RPM);
+  fixed_mass_cycle (massa mg/siklus/silinder konstan); fixed_fuel_flow
+  (laju massa kg/jam konstan). Definisi dan batas model dijelaskan di UI.
+- RPM > 2250 berasal dari asumsi model & spesifikasi pabrikan; BUKAN
+  ekstrapolasi data performa PNM yang hanya tersedia hingga 2250 rpm.
 """
 from __future__ import annotations
 from dataclasses import dataclass
@@ -43,7 +46,9 @@ class Settings:
     rpm: int = 2000
     load_pct: float = 50.0
     b_pct: float = 50.0
-    mode: str = "fixed_torque"  # fixed_torque | fixed_injection
+    mode: str = "fixed_torque"  # fixed_torque | fixed_injection | fixed_mass_cycle | fixed_fuel_flow
+    fixed_mg_cycle_cyl: float = 30.0  # mg/injection-cycle/cylinder, BOTH fuels, all RPM
+    fixed_fuel_kg_h: float = 9.0      # kg/h total engine, BOTH fuels, all RPM
     lhv_b0: float = 43.0   # ASUMSI sementara MJ/kg
     lhv_b100: float = 40.0 # ASUMSI sementara MJ/kg
     cn_override: float | None = None
@@ -257,6 +262,7 @@ def simulate_cycle(settings: Settings, b_pct: float, rpm: float, m_f_fixed: floa
         residual_pct=abs(Qtotal-W-Qwall-delta_u)/max(Qtotal,1e-8)*100
         return locals()
 
+    requested_mf = m_f_fixed
     if m_f_fixed is None:
         lower = 1e-7
         upper = max_fuel
@@ -299,6 +305,10 @@ def simulate_cycle(settings: Settings, b_pct: float, rpm: float, m_f_fixed: floa
         'rpm':int(n), 'fuel_pct':float(b_pct),'torque_nm':float(torque),'power_kw':float(power_kw),
         'bmep_bar':float(bmep),'target_bmep_bar':float(bmep_target),'imep_bar':float(r['imep']),
         'fmep_bar':float(r['fmep']),'fuel_kg_h':float(fuel_kg_h), 'fuel_mg_cycle_cyl':float(mf*1e6),
+        'requested_fuel_mg_cycle_cyl':float(requested_mf*1e6) if requested_mf is not None else None,
+        'air_fuel_limit_mg_cycle_cyl':float(max_fuel*1e6),
+        'requested_fuel_kg_h':float(requested_mf*N_CYL*n/120*3600) if requested_mf is not None else None,
+        'fuel_capped_by_air':bool(capped) if requested_mf is not None else bool(capped),
         'bsfc_g_kwh':float(bsfc) if bsfc is not None else None,
         'bte_pct':float(100*bte) if bte is not None else None,
         'lambda_air':float(lam),'phi':float(r['phi']),
@@ -324,22 +334,52 @@ def simulate_cycle(settings: Settings, b_pct: float, rpm: float, m_f_fixed: floa
 
 
 def run_sweep(settings: Settings) -> dict:
-    if settings.mode not in ('fixed_torque','fixed_injection'):
+    if settings.mode not in ('fixed_torque','fixed_injection','fixed_mass_cycle','fixed_fuel_flow'):
         raise ValueError('mode tidak dikenal')
+    if settings.mode=='fixed_mass_cycle' and not (0 < settings.fixed_mg_cycle_cyl <= 100):
+        raise ValueError('Injeksi konstan harus 0 < mg/siklus/silinder <= 100')
+    if settings.mode=='fixed_fuel_flow' and not (0 < settings.fixed_fuel_kg_h <= 100):
+        raise ValueError('Laju bahan bakar konstan harus 0 < kg/jam <= 100')
     if settings.fuel_scheme not in ('biodiesel','ppo'):
         raise ValueError('Jenis campuran tidak dikenal')
     if settings.fuel_scheme=='ppo' and settings.ppo_pct+settings.b50_pct>100:
         raise ValueError('PPO + B50 tidak boleh lebih dari 100%.')
-    speeds=sorted({1250,1500,1750,2000,2250,settings.rpm})
+    # Titik PNM (<=2250) + titik tambahan sampai rating pabrikan 3800.
+    # Titik di atas 2250 belum tervalidasi oleh dataset PNM.
+    speeds=sorted({1250,1500,1750,2000,2250,2500,2750,3000,3250,3400,3600,3800,settings.rpm})
     points=[]
     focus={}
     for rpm in speeds:
-        # Referensi pada beban yang sama; untuk mode fixed_injection
-        # skenario memakai jumlah bahan bakar B0, bukan torsi tetap.
-        reference=simulate_cycle(settings,0,rpm)
-        scenario=simulate_cycle(settings,settings.b_pct,rpm,
+        # Definisi mode sengaja berbeda agar grafik fisik tidak salah ditafsirkan:
+        # fixed_torque: B0 dan skenario mencari m_f berbeda untuk T target.
+        # fixed_injection: B0 dicari pada T target per RPM, skenario pakai
+        #                  massa B0 pada RPM itu (masih BERUBAH antarputaran).
+        # fixed_mass_cycle: kedua bahan bakar menerima mg/cycle/cyl konstan.
+        # fixed_fuel_flow: kedua bahan bakar menerima kg/h konstan;
+        #                  mg/cycle/cyl turun ketika RPM naik.
+        if settings.mode=='fixed_mass_cycle':
+            mf_spec=settings.fixed_mg_cycle_cyl*1e-6
+            reference=simulate_cycle(settings,0,rpm,m_f_fixed=mf_spec)
+            scenario=simulate_cycle(settings,settings.b_pct,rpm,m_f_fixed=mf_spec,
+                                    recipe=settings.fuel_scheme=='ppo')
+        elif settings.mode=='fixed_fuel_flow':
+            mf_spec=settings.fixed_fuel_kg_h/3600/(N_CYL*rpm/120)
+            reference=simulate_cycle(settings,0,rpm,m_f_fixed=mf_spec)
+            scenario=simulate_cycle(settings,settings.b_pct,rpm,m_f_fixed=mf_spec,
+                                    recipe=settings.fuel_scheme=='ppo')
+        else:
+            reference=simulate_cycle(settings,0,rpm)
+            scenario=simulate_cycle(settings,settings.b_pct,rpm,
                                 m_f_fixed=reference['fuel_mg_cycle_cyl']/1e6 if settings.mode=='fixed_injection' else None,
                                 recipe=settings.fuel_scheme=='ppo')
+        # Rating nameplate adalah TITIK ACUAN bukan validasi hasil fisika.
+        rated_torque=full_load_torque(rpm)
+        for output in (reference, scenario):
+            output['rated_torque_nm']=rated_torque
+            output['rated_power_kw']=rated_torque*2*math.pi*rpm/(60*1000)
+            output['nominal_load_torque_nm']=rated_torque*settings.load_pct/100
+            output['above_rated_torque']=output['torque_nm']>rated_torque*1.02
+            output['outside_pnm_rpm']=rpm>2250
         reference['series']='B0 REFERENSI'
         scenario['series']=(f'PPO{settings.ppo_pct:g}+Dex{100-settings.ppo_pct-settings.b50_pct:g}+B50_{settings.b50_pct:g} SKENARIO'
                             if settings.fuel_scheme=='ppo' else f'B{settings.b_pct:g} SKENARIO')
@@ -352,4 +392,4 @@ def run_sweep(settings: Settings) -> dict:
             points.append(p)
         if rpm==settings.rpm:
             focus={'reference':reference,'scenario':scenario}
-    return {'settings':settings,'points':points,'focus':focus,'rpm_grid':speeds}
+    return {'settings':settings,'points':points,'focus':focus,'rpm_grid':speeds,'pnm_rpm_max':2250,'rated_power_kw':65.0,'rated_rpm':3800}
