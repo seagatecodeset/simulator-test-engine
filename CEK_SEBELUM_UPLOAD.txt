@@ -1,16 +1,8 @@
-V2, 16 NOVEMBER 2026 — REVISI TREN RPM DAN INJEKSI
-
-Untuk meng-update aplikasi yang SUDAH berjalan di Streamlit Cloud:
-  1. Ekstrak ZIP ini.
-  2. Unggah ulang file physics.py DAN streamlit_app.py ke ROOT repository GitHub yang dipakai aplikasi.
-  3. Commit changes, tunggu Streamlit Cloud memuat versi baru.
-  4. Pastikan sidebar menampilkan V2.
-  5. Coba B50, mode "Torsi target per RPM", 100% load, RPM fokus 3400;
-     lalu lihat daya B0 sampai 3800 RPM pada grafik.
-  6. Tinjau tab "Kurva performa" untuk 4 mode injeksi dan dua grafik audit.
-
-Untuk repositori baru: unggah SEMUA ISI folder ini dengan subfolder tetap.
-Baca PANDUAN_UPDATE_V2.md untuk uraian ilmiah, batasan, dan langkah lengkap.
-
-PERHATIAN: fuel consumption dari data PNM TIDAK digunakan.
-Tidak ada klaim bahwa keluaran atas 2250 RPM telah tervalidasi.
+V3 – PERIKSA SEBELUM COMMIT:
+1. physics.py DAN streamlit_app.py sama-sama V3.
+2. Engine Variant dropdown ada 2WD / 4WD.
+3. data/pnm_b0_b50.csv tetap 10 baris tanpa fuel consumption.
+4. Uji: python -m unittest tests.test_variants_v3 -v
+5. Hasil rating 2WD 65 kW @ 3800; 4WD 75 kW @ 3600 hanya anchor model.
+6. Data PNM bukan validasi untuk kedua varian sampai terkonfirmasi.
+7. Update repository GitHub yang SAMA, jangan membuat app Streamlit baru.

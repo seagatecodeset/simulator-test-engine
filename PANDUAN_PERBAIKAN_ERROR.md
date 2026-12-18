@@ -2,11 +2,11 @@
 
 Versi aplikasi ini memperbaiki error `FileNotFoundError` yang timbul pada baris `pnm=load_pnm()` saat membaca `data/pnm_b0_b50.csv`.
 
-## Cara termudah: perbarui hanya satu file
+## Pembaruan V3: ganti kedua file inti
 
 1. Buka repository GitHub tempat aplikasi Streamlit sudah di-deploy.
-2. Buka file `streamlit_app.py` di root repository.
-3. Pilih Edit (ikon pensil). Ganti seluruh isi dengan `streamlit_app.py` dari paket ini, kemudian **Commit changes** ke branch yang digunakan Streamlit (`main` jika mengikuti panduan).
+2. Ganti `streamlit_app.py` dan `physics.py` sekaligus dengan file V3 dari paket ini.
+3. **Commit changes** ke branch yang digunakan Streamlit (`main` jika mengikuti panduan). Jangan mencampur UI V3 dengan physics V2.
 4. Streamlit Community Cloud umumnya memperbarui aplikasi setelah GitHub di-commit. Bila perlu, buka Manage app → Reboot app.
 5. Buka kembali aplikasi. Jika CSV tidak tersedia, dashboard tetap berjalan menggunakan salinan PNM yang sudah disematkan (10 baris; tanpa kolom fuel consumption). Tab Data eksperimen memberi peringatan bahwa fallback dipakai.
 
@@ -35,7 +35,7 @@ Python 3.14 pada traceback bukan penyebab FileNotFoundError ini. Untuk konsisten
 - Fallback adalah salinan hasil audit PNM asli (RPM, torsi, daya, O2, CO, NOx, NO, NO2, CO2, HC, smoke).
 - **Kolom fuel consumption PNM tetap tidak ada dan tidak dipakai**.
 - BSFC, BTE, dan fuel consumption yang tampil berasal dari model fisika, bukan pengukuran PNM.
-- Perbandingan PNM belum merupakan validasi penuh tanpa kepastian kondisi beban eksperimen.
+- Perbandingan PNM belum merupakan validasi penuh: **varian mesin 2WD/4WD serta kesetaraan kondisi beban pengujian belum diketahui**.
 
 ## Tautan resmi
 
